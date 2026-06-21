@@ -1,0 +1,270 @@
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { AIChatAssistant } from "@/components/AIChatAssistant";
+import { Upload, Zap, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
+import { trpc } from "@/lib/trpc";
+
+export default function AIDocumentProcessing() {
+  const [activeTab, setActiveTab] = useState("upload");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [documentType, setDocumentType] = useState<"invoice" | "purchase_order" | "receipt">(
+    "invoice"
+  );
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [extractedItems, setExtractedItems] = useState<any[]>([]);
+  const [confidence, setConfidence] = useState(0);
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [showAIChat, setShowAIChat] = useState(false);
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setSelectedFile(file);
+    }
+  };
+
+  const extractMutation = trpc.ai.extractLineItems.useMutation();
+
+  const handleProcessDocument = async () => {
+    if (!selectedFile) return;
+
+    setIsProcessing(true);
+    try {
+      // Read file content
+      const text = await selectedFile.text();
+
+      // Call AI extraction via tRPC
+      const result = await extractMutation.mutateAsync({
+        documentText: text,
+        documentType,
+        userContext: "User uploaded document via AI processing interface",
+      });
+
+      if (result.success && result.data) {
+        setExtractedItems(result.data.lineItems);
+        setConfidence(result.data.confidence);
+        setSuggestions(result.data.suggestions);
+        setActiveTab("results");
+      } else {
+        throw new Error(result.error || "Failed to process document");
+      }
+    } catch (error) {
+      console.error("Processing error:", error);
+      alert("Failed to process document. Please try again.");
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-background">
+      <div className="container py-8">
+        <div className="mb-8">
+          <h1 className="text-4xl font-bold mb-2">AI Document Processing</h1>
+          <p className="text-muted-foreground">
+            Upload documents and let our AI extract and process line items automatically
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          {/* Main Content */}
+          <div className="lg:col-span-2">
+            <Tabs value={activeTab} onValueChange={setActiveTab}>
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="upload">Upload & Process</TabsTrigger>
+                <TabsTrigger value="results" disabled={extractedItems.length === 0}>
+                  Results
+                </TabsTrigger>
+              </TabsList>
+
+              {/* Upload Tab */}
+              <TabsContent value="upload" className="space-y-6">
+                <Card className="p-8">
+                  <div className="space-y-6">
+                    {/* Document Type Selection */}
+                    <div>
+                      <label className="block text-sm font-medium mb-3">Document Type</label>
+                      <div className="grid grid-cols-3 gap-3">
+                        {(
+                          [
+                            { value: "invoice", label: "Invoice" },
+                            { value: "purchase_order", label: "Purchase Order" },
+                            { value: "receipt", label: "Receipt" },
+                          ] as const
+                        ).map((type) => (
+                          <button
+                            key={type.value}
+                            onClick={() => setDocumentType(type.value)}
+                            className={`p-3 rounded-lg border-2 transition-all ${
+                              documentType === type.value
+                                ? "border-primary bg-primary/10"
+                                : "border-border hover:border-primary/50"
+                            }`}
+                          >
+                            <p className="font-medium">{type.label}</p>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* File Upload */}
+                    <div>
+                      <label className="block text-sm font-medium mb-3">Select Document</label>
+                      <div className="border-2 border-dashed border-border rounded-lg p-8 text-center hover:border-primary/50 transition-colors cursor-pointer">
+                        <input
+                          type="file"
+                          onChange={handleFileSelect}
+                          accept=".pdf,.csv,.xlsx,.xls"
+                          className="hidden"
+                          id="file-input"
+                        />
+                        <label htmlFor="file-input" className="cursor-pointer">
+                          <Upload className="h-12 w-12 mx-auto mb-3 text-muted-foreground" />
+                          <p className="font-medium mb-1">
+                            {selectedFile ? selectedFile.name : "Click to upload or drag and drop"}
+                          </p>
+                          <p className="text-sm text-muted-foreground">
+                            PDF, CSV, or Excel files up to 10MB
+                          </p>
+                        </label>
+                      </div>
+                    </div>
+
+                    {/* Process Button */}
+                    <Button
+                      onClick={handleProcessDocument}
+                      disabled={!selectedFile || isProcessing}
+                      className="w-full bg-primary hover:bg-primary/90"
+                      size="lg"
+                    >
+                      {isProcessing ? (
+                        <>
+                          <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+                          Processing...
+                        </>
+                      ) : (
+                        <>
+                          <Zap className="mr-2 h-5 w-5" />
+                          Process with AI
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                </Card>
+
+                {/* Features */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <Card className="p-4">
+                    <div className="flex gap-3">
+                      <CheckCircle2 className="h-5 w-5 text-accent flex-shrink-0 mt-0.5" />
+                      <div>
+                        <h4 className="font-medium mb-1">Automatic Extraction</h4>
+                        <p className="text-sm text-muted-foreground">
+                          AI extracts quantity, description, price, and totals
+                        </p>
+                      </div>
+                    </div>
+                  </Card>
+                  <Card className="p-4">
+                    <div className="flex gap-3">
+                      <CheckCircle2 className="h-5 w-5 text-accent flex-shrink-0 mt-0.5" />
+                      <div>
+                        <h4 className="font-medium mb-1">Confidence Scoring</h4>
+                        <p className="text-sm text-muted-foreground">
+                          Get reliability scores for each extraction
+                        </p>
+                      </div>
+                    </div>
+                  </Card>
+                </div>
+              </TabsContent>
+
+              {/* Results Tab */}
+              <TabsContent value="results" className="space-y-6">
+                <Card className="p-6">
+                  <div className="mb-6">
+                    <div className="flex items-center justify-between mb-4">
+                      <h3 className="text-lg font-semibold">Extraction Results</h3>
+                      <Badge
+                        className={
+                          confidence > 0.8
+                            ? "bg-green-100 text-green-800"
+                            : confidence > 0.6
+                              ? "bg-yellow-100 text-yellow-800"
+                              : "bg-red-100 text-red-800"
+                        }
+                      >
+                        {Math.round(confidence * 100)}% Confidence
+                      </Badge>
+                    </div>
+
+                    {/* Suggestions */}
+                    {suggestions.length > 0 && (
+                      <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
+                        <div className="flex gap-2 mb-2">
+                          <AlertCircle className="h-5 w-5 text-blue-600 flex-shrink-0 mt-0.5" />
+                          <h4 className="font-medium text-blue-900">AI Suggestions</h4>
+                        </div>
+                        <ul className="space-y-1 text-sm text-blue-800">
+                          {suggestions.map((suggestion, idx) => (
+                            <li key={idx}>• {suggestion}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Line Items Table */}
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b border-border">
+                          <th className="text-left py-3 px-4 font-medium">Quantity</th>
+                          <th className="text-left py-3 px-4 font-medium">Description</th>
+                          <th className="text-right py-3 px-4 font-medium">Unit Price</th>
+                          <th className="text-right py-3 px-4 font-medium">Total</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {extractedItems.map((item, idx) => (
+                          <tr key={idx} className="border-b border-border hover:bg-muted/50">
+                            <td className="py-3 px-4">{item.quantity}</td>
+                            <td className="py-3 px-4">{item.description}</td>
+                            <td className="text-right py-3 px-4">£{item.unitPrice.toFixed(2)}</td>
+                            <td className="text-right py-3 px-4 font-medium">
+                              £{item.total.toFixed(2)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="mt-6 flex gap-3">
+                    <Button variant="outline" onClick={() => setActiveTab("upload")}>
+                      Process Another
+                    </Button>
+                    <Button className="bg-primary hover:bg-primary/90">Save & Compare</Button>
+                  </div>
+                </Card>
+              </TabsContent>
+            </Tabs>
+          </div>
+
+          {/* AI Chat Sidebar */}
+          <div>
+            <Card className="p-4">
+              <h3 className="font-semibold mb-4">AI Assistant</h3>
+              <AIChatAssistant
+                context={`User is processing a ${documentType} document with AI. ${extractedItems.length > 0 ? `${extractedItems.length} line items extracted with ${Math.round(confidence * 100)}% confidence.` : "No document processed yet."}`}
+              />
+            </Card>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
